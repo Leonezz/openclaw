@@ -14,7 +14,7 @@ export function createVoiceModeTool(session: VoiceSession) {
         { description: "The voice channel mode to switch to." },
       ),
     }),
-    execute: async (_toolCallId: string, args: Record<string, unknown>) => {
+    execute: async (_toolCallId: string, args: { mode: string }) => {
       const mode = args.mode as VoiceMode;
 
       if (mode !== "conversation") {
@@ -25,6 +25,7 @@ export function createVoiceModeTool(session: VoiceSession) {
               text: `Mode '${mode}' is not yet implemented. Only 'conversation' mode is available.`,
             },
           ],
+          details: { mode, applied: false },
         };
       }
 
@@ -37,6 +38,7 @@ export function createVoiceModeTool(session: VoiceSession) {
             text: `Voice channel mode set to '${mode}'.`,
           },
         ],
+        details: { mode, applied: true },
       };
     },
   };

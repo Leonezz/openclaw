@@ -7,7 +7,7 @@ export function createVoiceStatusTool(session: VoiceSession) {
     name: "voice_status",
     description: "Get the current state of the voice channel session.",
     parameters: Type.Object({}),
-    execute: async () => {
+    execute: async (_toolCallId: string) => {
       const state = session.getState();
 
       const status = {

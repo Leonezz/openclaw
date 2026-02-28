@@ -122,12 +122,12 @@ export const voiceGatewayAdapter: ChannelGatewayAdapter<ResolvedVoiceAccount> = 
     // Start the pipeline — begins audio capture and STT
     pipeline.start({
       audio: {
-        device: config.audio.device,
-        sampleRate: config.audio.sampleRate,
+        device: config.audio.device ?? "default",
+        sampleRate: config.audio.sampleRate ?? 16000,
       },
       stt: {
-        model: config.stt.model,
-        language: config.stt.language,
+        model: config.stt.model ?? "base",
+        language: config.stt.language ?? "en",
       },
     });
 

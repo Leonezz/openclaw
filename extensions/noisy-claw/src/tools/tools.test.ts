@@ -56,7 +56,7 @@ describe("createVoiceStatusTool", () => {
     const session = new VoiceSession();
     const tool = createVoiceStatusTool(session);
 
-    const result = await tool.execute();
+    const result = await tool.execute("call-1");
     const status = JSON.parse(result.content[0].text);
     expect(status.active).toBe(false);
     expect(status.mode).toBe("conversation");
@@ -70,7 +70,7 @@ describe("createVoiceStatusTool", () => {
     vi.advanceTimersByTime(3000);
 
     const tool = createVoiceStatusTool(session);
-    const result = await tool.execute();
+    const result = await tool.execute("call-1");
     const status = JSON.parse(result.content[0].text);
 
     expect(status.active).toBe(true);
@@ -82,7 +82,7 @@ describe("createVoiceStatusTool", () => {
     const session = new VoiceSession();
     const tool = createVoiceStatusTool(session);
 
-    const result = await tool.execute();
+    const result = await tool.execute("call-1");
     expect(result.details).toBeTruthy();
     expect(result.details.active).toBe(false);
   });
