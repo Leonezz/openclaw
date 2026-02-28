@@ -1,0 +1,164 @@
+import type { ChannelGatewayAdapter, ChannelGatewayContext } from "openclaw/plugin-sdk";
+import type { AudioEvent } from "../ipc/protocol.js";
+import { AudioSubprocess } from "../ipc/subprocess.js";
+import { PipelineCoordinator, type PipelineComponents } from "../pipeline/coordinator.js";
+import type { TTSProvider } from "../pipeline/interfaces.js";
+import { RustLocalPlayback } from "../pipeline/output/rust-playback.js";
+import { VADSilenceSegmentation } from "../pipeline/segmentation/vad-silence.js";
+import { RustLocalCapture } from "../pipeline/sources/rust-capture.js";
+import { RustWhisperSTT } from "../pipeline/stt/rust-whisper.js";
+import type { ResolvedVoiceAccount } from "./config.js";
+import { VoiceSession } from "./session.js";
+
+// Module-level state (accessible to tools and outbound adapter)
+let activePipeline: PipelineCoordinator | null = null;
+let activeSession: VoiceSession | null = null;
+let activeSubprocess: AudioSubprocess | null = null;
+let injectedTtsProvider: TTSProvider | null = null;
+
+export function getActivePipeline(): PipelineCoordinator | null {
+  return activePipeline;
+}
+
+export function getActiveSession(): VoiceSession | null {
+  return activeSession;
+}
+
+/**
+ * Inject the TTS provider at plugin registration time.
+ * Called from index.ts where the OpenClaw runtime is available.
+ */
+export function setTTSProvider(provider: TTSProvider): void {
+  injectedTtsProvider = provider;
+}
+
+export const voiceGatewayAdapter: ChannelGatewayAdapter<ResolvedVoiceAccount> = {
+  startAccount: async (ctx: ChannelGatewayContext<ResolvedVoiceAccount>) => {
+    const { account, abortSignal } = ctx;
+    const config = account.config;
+
+    const binaryPath = resolveBinaryPath();
+
+    // Create session
+    const session = new VoiceSession();
+    activeSession = session;
+
+    // Create pipeline components — these need the subprocess reference,
+    // but the subprocess needs references to route events to them.
+    // We create them first, then wire up event routing.
+    let rustCapture: RustLocalCapture;
+    let rustSTT: RustWhisperSTT;
+    let rustPlayback: RustLocalPlayback;
+
+    const subprocess = new AudioSubprocess({
+      binaryPath,
+      onEvent: (event: AudioEvent) => {
+        if (event.event === "vad" || event.event === "transcript") {
+          rustCapture?.handleEvent(event);
+        }
+        if (event.event === "transcript") {
+          rustSTT?.handleEvent(event);
+        }
+        if (event.event === "playback_done") {
+          rustPlayback?.handleEvent(event);
+        }
+        if (event.event === "error") {
+          console.error(
+            `[noisy-claw] audio engine error: ${(event as { message?: string }).message}`,
+          );
+        }
+      },
+      onError: (err) => {
+        console.error("[noisy-claw] subprocess error:", err);
+      },
+      onExit: (code) => {
+        console.log(`[noisy-claw] subprocess exited with code ${code}`);
+        activePipeline = null;
+        activeSubprocess = null;
+      },
+    });
+
+    // Now create the actual pipeline component instances
+    rustCapture = new RustLocalCapture(subprocess);
+    rustSTT = new RustWhisperSTT();
+    rustPlayback = new RustLocalPlayback(subprocess);
+
+    const segmentation = new VADSilenceSegmentation({
+      silenceThresholdMs: config.conversation.endOfTurnSilence,
+    });
+
+    if (!injectedTtsProvider) {
+      console.warn("[noisy-claw] No TTS provider injected — voice responses will be text-only");
+    }
+
+    // Create a no-op TTS fallback if none injected
+    const ttsProvider: TTSProvider = injectedTtsProvider ?? {
+      synthesize: async () => {
+        throw new Error("No TTS provider configured");
+      },
+    };
+
+    const components: PipelineComponents = {
+      audioSource: rustCapture,
+      sttProvider: rustSTT,
+      segmentation,
+      ttsProvider,
+      audioOutput: rustPlayback,
+    };
+
+    const pipeline = new PipelineCoordinator(components);
+    activePipeline = pipeline;
+    activeSubprocess = subprocess;
+
+    // Wire message callback to track segments
+    pipeline.onMessage((_message, _metadata) => {
+      session.update(session.incrementSegments());
+      // Message delivery to OpenClaw is handled by the outbound adapter
+    });
+
+    // Start the subprocess (begins listening for IPC)
+    subprocess.start();
+
+    ctx.setStatus({
+      accountId: account.accountId,
+      name: "Voice (ready, not capturing)",
+      connected: true,
+      running: true,
+    });
+
+    // Wait for abort signal — keeps the gateway alive
+    await new Promise<void>((resolve) => {
+      abortSignal.addEventListener(
+        "abort",
+        () => {
+          subprocess.stop();
+          pipeline.stop();
+          activePipeline = null;
+          activeSession = null;
+          activeSubprocess = null;
+          resolve();
+        },
+        { once: true },
+      );
+    });
+  },
+
+  stopAccount: async () => {
+    activeSubprocess?.stop();
+    activePipeline?.stop();
+    activePipeline = null;
+    activeSession = null;
+    activeSubprocess = null;
+  },
+};
+
+function resolveBinaryPath(): string {
+  // In development: cargo build output
+  // In production: bundled binary next to the extension
+  const devPath = new URL(
+    "../../native/noisy-claw-audio/target/debug/noisy-claw-audio",
+    import.meta.url,
+  ).pathname;
+
+  return devPath;
+}
