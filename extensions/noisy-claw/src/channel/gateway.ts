@@ -119,9 +119,21 @@ export const voiceGatewayAdapter: ChannelGatewayAdapter<ResolvedVoiceAccount> = 
     // Start the subprocess (begins listening for IPC)
     subprocess.start();
 
+    // Start the pipeline — begins audio capture and STT
+    pipeline.start({
+      audio: {
+        device: config.audio.device,
+        sampleRate: config.audio.sampleRate,
+      },
+      stt: {
+        model: config.stt.model,
+        language: config.stt.language,
+      },
+    });
+
     ctx.setStatus({
       accountId: account.accountId,
-      name: "Voice (ready, not capturing)",
+      name: "Voice (active)",
       connected: true,
       running: true,
     });
