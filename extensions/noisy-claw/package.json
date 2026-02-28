@@ -1,0 +1,29 @@
+{
+  "name": "@openclaw/noisy-claw",
+  "version": "0.1.0",
+  "description": "OpenClaw voice channel plugin — bidirectional voice as a first-class channel",
+  "type": "module",
+  "dependencies": {
+    "zod": "^4.3.6"
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.ts"
+    ],
+    "channel": {
+      "id": "voice",
+      "label": "Voice",
+      "selectionLabel": "Voice (noisy-claw)",
+      "docsPath": "/channels/voice",
+      "docsLabel": "voice",
+      "blurb": "bidirectional voice channel; speak to your agent, hear it respond.",
+      "order": 80,
+      "quickstartAllowFrom": false
+    },
+    "install": {
+      "npmSpec": "@openclaw/noisy-claw",
+      "localPath": "extensions/noisy-claw",
+      "defaultChoice": "local"
+    }
+  }
+}

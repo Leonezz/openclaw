@@ -396,6 +396,12 @@ importers:
 
   extensions/nextcloud-talk: {}
 
+  extensions/noisy-claw:
+    dependencies:
+      zod:
+        specifier: ^4.3.6
+        version: 4.3.6
+
   extensions/nostr:
     dependencies:
       nostr-tools:
