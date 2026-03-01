@@ -4,6 +4,7 @@ import { type Command, type AudioEvent, parseEvent, serializeCommand } from "./p
 
 export type SubprocessOptions = {
   binaryPath: string;
+  modelsDir?: string;
   onEvent: (event: AudioEvent) => void;
   onError: (error: Error) => void;
   onExit: (code: number | null) => void;
@@ -23,9 +24,17 @@ export class AudioSubprocess {
       throw new Error("Subprocess already running");
     }
 
+    const env: Record<string, string> = {
+      ...(process.env as Record<string, string>),
+      RUST_LOG: "noisy_claw_audio=info",
+    };
+    if (this.options.modelsDir) {
+      env.NOISY_CLAW_MODELS_DIR = this.options.modelsDir;
+    }
+
     this.process = spawn(this.options.binaryPath, [], {
       stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, RUST_LOG: "noisy_claw_audio=info" },
+      env,
     });
 
     this.readline = createInterface({ input: this.process.stdout! });
@@ -62,9 +71,18 @@ export class AudioSubprocess {
     this.process.stdin.write(serializeCommand(command) + "\n");
   }
 
+  /** Try to send a command, returning false if the subprocess is gone. */
+  trySend(command: Command): boolean {
+    if (!this.process?.stdin?.writable) {
+      return false;
+    }
+    this.process.stdin.write(serializeCommand(command) + "\n");
+    return true;
+  }
+
   stop(): void {
     if (this.process) {
-      this.send({ cmd: "shutdown" });
+      this.trySend({ cmd: "shutdown" });
       const killTimer = setTimeout(() => {
         this.process?.kill("SIGKILL");
       }, 2000);

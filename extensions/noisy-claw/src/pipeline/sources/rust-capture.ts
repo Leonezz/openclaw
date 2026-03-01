@@ -17,7 +17,7 @@ export class RustLocalCapture implements AudioSource {
   }
 
   stop(): void {
-    this.subprocess.send({ cmd: "stop_capture" });
+    this.subprocess.trySend({ cmd: "stop_capture" });
   }
 
   onAudio(cb: (chunk: AudioChunk) => void): void {

@@ -9,9 +9,8 @@ const SAMPLE_RATE: i64 = 16000;
 
 pub struct VoiceActivityDetector {
     session: Session,
-    // Hidden state tensors (Silero VAD is stateful)
-    h: Array3<f32>,
-    c: Array3<f32>,
+    // Silero VAD v5 uses a single state tensor instead of separate h/c
+    state: Array3<f32>,
     threshold: f32,
     triggered: bool,
     // Buffer for accumulating samples until we have a full window
@@ -26,8 +25,7 @@ impl VoiceActivityDetector {
 
         Ok(Self {
             session,
-            h: Array3::zeros((2, 1, 64)),
-            c: Array3::zeros((2, 1, 64)),
+            state: Array3::zeros((2, 1, 128)),
             threshold,
             triggered: false,
             buffer: Vec::with_capacity(WINDOW_SIZE),
@@ -46,29 +44,22 @@ impl VoiceActivityDetector {
             let input = Array2::from_shape_vec((1, WINDOW_SIZE), window)?;
             let sr = Array1::from_vec(vec![SAMPLE_RATE]);
 
-            // ort 2.0: convert ndarray arrays to TensorRef for borrowed input
             let input_tensor = TensorRef::from_array_view(&input)?;
             let sr_tensor = TensorRef::from_array_view(&sr)?;
-            let h_tensor = TensorRef::from_array_view(&self.h)?;
-            let c_tensor = TensorRef::from_array_view(&self.c)?;
+            let state_tensor = TensorRef::from_array_view(&self.state)?;
 
             let outputs = self.session.run(ort::inputs![
                 "input" => input_tensor,
+                "state" => state_tensor,
                 "sr" => sr_tensor,
-                "h" => h_tensor,
-                "c" => c_tensor,
             ])?;
 
-            // try_extract_tensor returns (&Shape, &[T]) in ort 2.0
             let (_shape, prob_data) = outputs["output"].try_extract_tensor::<f32>()?;
             let speech_prob = prob_data[0];
 
-            // Update hidden states — extract flat slices and reshape into Array3
-            let (_shape, hn_data) = outputs["hn"].try_extract_tensor::<f32>()?;
-            self.h = Array3::from_shape_vec((2, 1, 64), hn_data.to_vec())?;
-
-            let (_shape, cn_data) = outputs["cn"].try_extract_tensor::<f32>()?;
-            self.c = Array3::from_shape_vec((2, 1, 64), cn_data.to_vec())?;
+            // Update state from model output
+            let (_shape, state_data) = outputs["stateN"].try_extract_tensor::<f32>()?;
+            self.state = Array3::from_shape_vec((2, 1, 128), state_data.to_vec())?;
 
             let is_speech = speech_prob >= self.threshold;
             if is_speech != self.triggered {
@@ -85,8 +76,7 @@ impl VoiceActivityDetector {
     }
 
     pub fn reset(&mut self) {
-        self.h.fill(0.0);
-        self.c.fill(0.0);
+        self.state.fill(0.0);
         self.triggered = false;
         self.buffer.clear();
     }

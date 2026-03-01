@@ -38,6 +38,7 @@ export const voiceGatewayAdapter: ChannelGatewayAdapter<ResolvedVoiceAccount> = 
     const config = account.config;
 
     const binaryPath = resolveBinaryPath();
+    const modelsDir = resolveModelsDir();
 
     // Create session
     const session = new VoiceSession();
@@ -52,6 +53,7 @@ export const voiceGatewayAdapter: ChannelGatewayAdapter<ResolvedVoiceAccount> = 
 
     const subprocess = new AudioSubprocess({
       binaryPath,
+      modelsDir,
       onEvent: (event: AudioEvent) => {
         if (event.event === "vad" || event.event === "transcript") {
           rustCapture?.handleEvent(event);
@@ -168,9 +170,13 @@ function resolveBinaryPath(): string {
   // In development: cargo build output
   // In production: bundled binary next to the extension
   const devPath = new URL(
-    "../../native/noisy-claw-audio/target/debug/noisy-claw-audio",
+    "../../native/noisy-claw-audio/target/release/noisy-claw-audio",
     import.meta.url,
   ).pathname;
 
   return devPath;
+}
+
+function resolveModelsDir(): string {
+  return new URL("../../models", import.meta.url).pathname;
 }

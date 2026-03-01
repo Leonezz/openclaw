@@ -312,6 +312,15 @@ fn transcribe_and_emit(
 }
 
 fn resolve_models_dir() -> PathBuf {
+    // Prefer explicit path from parent process
+    if let Ok(dir) = std::env::var("NOISY_CLAW_MODELS_DIR") {
+        let p = PathBuf::from(&dir);
+        if p.exists() {
+            return p;
+        }
+        tracing::warn!(path = %dir, "NOISY_CLAW_MODELS_DIR set but path does not exist, falling back");
+    }
+
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|p| p.to_path_buf()));

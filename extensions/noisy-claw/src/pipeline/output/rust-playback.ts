@@ -13,12 +13,16 @@ export class RustLocalPlayback implements AudioOutput {
     return new Promise<void>((resolve) => {
       this.playing = true;
       this.playResolve = resolve;
-      this.subprocess.send({ cmd: "play_audio", path: audioPath });
+      if (!this.subprocess.trySend({ cmd: "play_audio", path: audioPath })) {
+        this.playing = false;
+        this.playResolve = null;
+        resolve();
+      }
     });
   }
 
   stop(): void {
-    this.subprocess.send({ cmd: "stop_playback" });
+    this.subprocess.trySend({ cmd: "stop_playback" });
     this.playing = false;
     if (this.playResolve) {
       this.playResolve();
