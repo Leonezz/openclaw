@@ -2,7 +2,7 @@
 native/noisy-claw-audio/target/
 
 # ML models (downloaded on first use)
-models/
+/models/
 
 # OS
 .DS_Store

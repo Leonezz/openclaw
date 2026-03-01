@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import type {
   ChannelGatewayAdapter,
   ChannelGatewayContext,
@@ -5,6 +6,7 @@ import type {
 } from "openclaw/plugin-sdk";
 import type { AudioEvent } from "../ipc/protocol.js";
 import { AudioSubprocess } from "../ipc/subprocess.js";
+import { resolveModelsDir as resolveFromManager } from "../models/manager.js";
 import { PipelineCoordinator, type PipelineComponents } from "../pipeline/coordinator.js";
 import type { TTSProvider } from "../pipeline/interfaces.js";
 import { RustLocalPlayback } from "../pipeline/output/rust-playback.js";
@@ -21,6 +23,7 @@ let activeSession: VoiceSession | null = null;
 let activeSubprocess: AudioSubprocess | null = null;
 let injectedTtsProvider: TTSProvider | null = null;
 let injectedRuntime: PluginRuntime | null = null;
+let injectedStateDir: string | null = null;
 
 export function getActivePipeline(): PipelineCoordinator | null {
   return activePipeline;
@@ -44,6 +47,14 @@ export function setTTSProvider(provider: TTSProvider): void {
  */
 export function setPluginRuntime(runtime: PluginRuntime): void {
   injectedRuntime = runtime;
+}
+
+/**
+ * Inject the plugin state directory at service start time.
+ * Used by resolveModelsDir to find downloaded models.
+ */
+export function setStateDir(dir: string): void {
+  injectedStateDir = dir;
 }
 
 export const voiceGatewayAdapter: ChannelGatewayAdapter<ResolvedVoiceAccount> = {
@@ -209,5 +220,17 @@ function resolveBinaryPath(): string {
 }
 
 function resolveModelsDir(): string {
-  return new URL("../../models", import.meta.url).pathname;
+  // In dev: check if repo models/ directory exists
+  const devPath = new URL("../../models", import.meta.url).pathname;
+  if (existsSync(devPath)) {
+    return devPath;
+  }
+
+  // Production: use manager's resolution (env var > state dir)
+  if (injectedStateDir) {
+    return resolveFromManager(injectedStateDir);
+  }
+
+  // Fallback to dev path even if it doesn't exist yet
+  return devPath;
 }

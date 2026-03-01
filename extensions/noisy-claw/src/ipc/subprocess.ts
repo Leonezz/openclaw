@@ -5,6 +5,7 @@ import { type Command, type AudioEvent, parseEvent, serializeCommand } from "./p
 export type SubprocessOptions = {
   binaryPath: string;
   modelsDir?: string;
+  sttModel?: string;
   onEvent: (event: AudioEvent) => void;
   onError: (error: Error) => void;
   onExit: (code: number | null) => void;
@@ -30,6 +31,9 @@ export class AudioSubprocess {
     };
     if (this.options.modelsDir) {
       env.NOISY_CLAW_MODELS_DIR = this.options.modelsDir;
+    }
+    if (this.options.sttModel) {
+      env.NOISY_CLAW_STT_MODEL = this.options.sttModel;
     }
 
     this.process = spawn(this.options.binaryPath, [], {

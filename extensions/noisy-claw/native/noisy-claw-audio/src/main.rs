@@ -95,7 +95,9 @@ async fn main() -> Result<()> {
 
                             // Init STT if needed (wrapped in Arc for spawn_blocking)
                             if stt_engine.is_none() {
-                                let model_path = models_dir.join("ggml-base.bin");
+                                let stt_filename = std::env::var("NOISY_CLAW_STT_MODEL")
+                                    .unwrap_or_else(|_| "ggml-base.bin".to_string());
+                                let model_path = models_dir.join(&stt_filename);
                                 match stt::WhisperSTT::new(&model_path, "en") {
                                     Ok(s) => stt_engine = Some(Arc::new(s)),
                                     Err(e) => {
