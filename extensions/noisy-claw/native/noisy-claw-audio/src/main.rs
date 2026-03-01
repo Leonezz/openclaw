@@ -51,6 +51,7 @@ async fn main() -> Result<()> {
     // Audio frame receiver — set when capture starts
     let mut audio_rx: Option<mpsc::UnboundedReceiver<capture::AudioFrame>> = None;
 
+
     // Playback completion receiver — set when playback starts
     let mut playback_done_rx: Option<tokio::sync::oneshot::Receiver<()>> = None;
 
@@ -221,6 +222,7 @@ async fn main() -> Result<()> {
                     match vad.process(&frame) {
                         Ok(transitions) => {
                             for speaking in transitions {
+                                tracing::info!(speaking, "VAD transition");
                                 let _ = event_tx.send(Event::Vad { speaking }).await;
 
                                 if speaking && !was_speaking {
