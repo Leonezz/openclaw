@@ -37,6 +37,9 @@ export class AudioSubprocess {
       env,
     });
 
+    // Absorb EPIPE errors on stdin — the subprocess may exit before we finish writing
+    this.process.stdin?.on("error", () => {});
+
     this.readline = createInterface({ input: this.process.stdout! });
 
     this.readline.on("line", (line) => {
@@ -73,11 +76,15 @@ export class AudioSubprocess {
 
   /** Try to send a command, returning false if the subprocess is gone. */
   trySend(command: Command): boolean {
-    if (!this.process?.stdin?.writable) {
+    try {
+      if (!this.process?.stdin?.writable) {
+        return false;
+      }
+      this.process.stdin.write(serializeCommand(command) + "\n");
+      return true;
+    } catch {
       return false;
     }
-    this.process.stdin.write(serializeCommand(command) + "\n");
-    return true;
   }
 
   stop(): void {
