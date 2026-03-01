@@ -1,6 +1,6 @@
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
 import { emptyPluginConfigSchema } from "openclaw/plugin-sdk";
-import { getActiveSession } from "./src/channel/gateway.js";
+import { getActiveSession, setPluginRuntime } from "./src/channel/gateway.js";
 import { voiceChannelPlugin } from "./src/channel/plugin.js";
 import { VoiceSession } from "./src/channel/session.js";
 import { createVoiceModeTool } from "./src/tools/voice-mode.js";
@@ -16,6 +16,9 @@ const plugin = {
   configSchema: emptyPluginConfigSchema(),
 
   register(api: OpenClawPluginApi) {
+    // Inject the runtime so the gateway can dispatch transcripts to the agent
+    setPluginRuntime(api.runtime);
+
     // Register the voice channel
     api.registerChannel(voiceChannelPlugin);
 

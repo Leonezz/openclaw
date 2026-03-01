@@ -1,4 +1,8 @@
-import type { ChannelGatewayAdapter, ChannelGatewayContext } from "openclaw/plugin-sdk";
+import type {
+  ChannelGatewayAdapter,
+  ChannelGatewayContext,
+  PluginRuntime,
+} from "openclaw/plugin-sdk";
 import type { AudioEvent } from "../ipc/protocol.js";
 import { AudioSubprocess } from "../ipc/subprocess.js";
 import { PipelineCoordinator, type PipelineComponents } from "../pipeline/coordinator.js";
@@ -8,6 +12,7 @@ import { VADSilenceSegmentation } from "../pipeline/segmentation/vad-silence.js"
 import { RustLocalCapture } from "../pipeline/sources/rust-capture.js";
 import { RustWhisperSTT } from "../pipeline/stt/rust-whisper.js";
 import type { ResolvedVoiceAccount } from "./config.js";
+import { dispatchVoiceTranscript, type VoiceDispatchDeps } from "./dispatch.js";
 import { VoiceSession } from "./session.js";
 
 // Module-level state (accessible to tools and outbound adapter)
@@ -15,6 +20,7 @@ let activePipeline: PipelineCoordinator | null = null;
 let activeSession: VoiceSession | null = null;
 let activeSubprocess: AudioSubprocess | null = null;
 let injectedTtsProvider: TTSProvider | null = null;
+let injectedRuntime: PluginRuntime | null = null;
 
 export function getActivePipeline(): PipelineCoordinator | null {
   return activePipeline;
@@ -30,6 +36,14 @@ export function getActiveSession(): VoiceSession | null {
  */
 export function setTTSProvider(provider: TTSProvider): void {
   injectedTtsProvider = provider;
+}
+
+/**
+ * Inject the plugin runtime at registration time.
+ * Required for dispatching voice transcripts to the agent.
+ */
+export function setPluginRuntime(runtime: PluginRuntime): void {
+  injectedRuntime = runtime;
 }
 
 export const voiceGatewayAdapter: ChannelGatewayAdapter<ResolvedVoiceAccount> = {
@@ -112,10 +126,27 @@ export const voiceGatewayAdapter: ChannelGatewayAdapter<ResolvedVoiceAccount> = 
     activePipeline = pipeline;
     activeSubprocess = subprocess;
 
-    // Wire message callback to track segments
-    pipeline.onMessage((_message, _metadata) => {
+    // Wire message callback to track segments and dispatch to agent
+    pipeline.onMessage((message, metadata) => {
       session.update(session.incrementSegments());
-      // Message delivery to OpenClaw is handled by the outbound adapter
+
+      if (!injectedRuntime) {
+        console.warn("[noisy-claw] transcript received but no runtime injected, skipping dispatch");
+        return;
+      }
+
+      const deps: VoiceDispatchDeps = {
+        runtime: injectedRuntime,
+        cfg: ctx.cfg as unknown as Record<string, unknown>,
+        accountId: account.accountId,
+      };
+
+      console.log(
+        `[noisy-claw] dispatching transcript: "${message.slice(0, 80)}${message.length > 80 ? "…" : ""}"`,
+      );
+      void dispatchVoiceTranscript(deps, message, metadata).catch((err) => {
+        console.error("[noisy-claw] failed to dispatch transcript:", err);
+      });
     });
 
     // Start the subprocess (begins listening for IPC)
